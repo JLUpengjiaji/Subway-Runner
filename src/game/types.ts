@@ -12,9 +12,13 @@ export enum PlayerState {
 
 export enum ObstacleType {
   TRAIN = 'TRAIN',
+  ONCOMING_TRAIN = 'ONCOMING_TRAIN',
   BARRIER = 'BARRIER',
   JUMPABLE = 'JUMPABLE',
-  SLIDEABLE = 'SLIDEABLE'
+  SLIDEABLE = 'SLIDEABLE',
+  DOUBLE_BARRIER = 'DOUBLE_BARRIER',
+  CONCRETE_BLOCK = 'CONCRETE_BLOCK',
+  RAILING = 'RAILING'
 }
 
 export enum PowerUpType {
@@ -39,6 +43,12 @@ export interface Player {
   y: number;
   isJumping: boolean;
   isSliding: boolean;
+  trackLerpProgress: number;
+  previousTrack: Track;
+  isInvincible: boolean;
+  invincibleTimer: number;
+  runAnimationFrame: number;
+  speedLines: SpeedLine[];
 }
 
 export interface Obstacle {
@@ -47,6 +57,9 @@ export interface Obstacle {
   track: Track;
   z: number;
   passed: boolean;
+  length?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface Coin {
@@ -54,6 +67,9 @@ export interface Coin {
   track: Track;
   z: number;
   collected: boolean;
+  yOffset?: number;
+  inTrail?: boolean;
+  trailIndex?: number;
 }
 
 export interface PowerUp {
@@ -91,4 +107,22 @@ export interface Segment {
   hasObstacle: boolean;
   hasCoin: boolean;
   hasPowerUp: boolean;
+}
+
+export interface SpeedLine {
+  id: number;
+  z: number;
+  offsetX: number;
+  lifetime: number;
+  maxLifetime: number;
+}
+
+export interface Train {
+  id: number;
+  track: Track;
+  z: number;
+  length: number;
+  isOncoming: boolean;
+  speed: number;
+  passed: boolean;
 }

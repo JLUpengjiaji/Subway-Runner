@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Renderer } from '../game/Renderer';
-import { Player, Obstacle, Coin, PowerUp, Segment } from '../game/types';
+import { Player, Obstacle, Coin, PowerUp, Segment, Train } from '../game/types';
+import { INITIAL_SPEED } from '../game/constants';
 
 interface GameCanvasProps {
   player: Player;
@@ -8,6 +9,8 @@ interface GameCanvasProps {
   coins: Coin[];
   powerUps: PowerUp[];
   segments: Segment[];
+  trains?: Train[];
+  speed?: number;
 }
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({
@@ -15,7 +18,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   obstacles,
   coins,
   powerUps,
-  segments
+  segments,
+  trains = [],
+  speed = INITIAL_SPEED
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
@@ -47,9 +52,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
   useEffect(() => {
     if (rendererRef.current) {
-      rendererRef.current.render(player, obstacles, coins, powerUps, segments);
+      rendererRef.current.render(player, obstacles, coins, powerUps, segments, trains, speed);
     }
-  }, [player, obstacles, coins, powerUps, segments]);
+  }, [player, obstacles, coins, powerUps, segments, trains, speed]);
 
   return (
     <div className="game-canvas-container">
