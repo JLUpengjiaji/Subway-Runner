@@ -47,11 +47,10 @@ export class GameEngine {
   private speedLines!: SpeedLine[];
   
   private gameData!: GameData;
-  private lastObstacleSpawnZ!: number;
-  private lastCoinSpawnZ!: number;
-  private lastPowerUpSpawnZ!: number;
-  private lastTrainSpawnZ!: number;
   private idCounter!: number;
+  
+  private readonly SPAWN_VISIBILITY_Z: number = 1000;
+  private readonly MIN_SPAWN_INTERVAL: number = 100;
   
   private isGameOver!: boolean;
 
@@ -93,33 +92,35 @@ export class GameEngine {
       powerUps: []
     };
 
-    this.lastObstacleSpawnZ = -300;
-    this.lastCoinSpawnZ = -300;
-    this.lastPowerUpSpawnZ = -300;
-    this.lastTrainSpawnZ = -500;
     this.idCounter = 0;
     this.isGameOver = false;
 
-    this.initializeObjects();
+    this.spawnInitialObjects();
     this.initializeSpeedLines();
   }
 
-  private initializeObjects(): void {
-    for (let z = 300; z < 1800; z += 100) {
-      const spawnRoll = Math.random();
+  private spawnInitialObjects(): void {
+    let currentZ = 150;
+    
+    for (let i = 0; i < 25; i++) {
+      const roll = Math.random();
       
-      if (spawnRoll < 0.35) {
-        this.spawnObstacle(z);
-      } else if (spawnRoll < 0.75) {
-        this.spawnCoinTrail(z);
+      if (roll < 0.35) {
+        this.spawnObstacleAtZ(currentZ);
+        currentZ += OBSTACLE_SPAWN_MIN_INTERVAL + Math.random() * 80;
+      } else if (roll < 0.75) {
+        this.spawnCoinTrailAtZ(currentZ);
+        currentZ += COIN_SPAWN_INTERVAL * 6 + Math.random() * 60;
+      } else {
+        currentZ += this.MIN_SPAWN_INTERVAL + Math.random() * 60;
       }
       
-      if (Math.random() < 0.05) {
-        this.spawnPowerUp(z + 50);
+      if (Math.random() < 0.06 && currentZ > 400) {
+        this.spawnPowerUpAtZ(currentZ + 40);
       }
       
-      if (Math.random() < 0.08 && z > 800) {
-        this.spawnTrain(z);
+      if (Math.random() < 0.08 && currentZ > 600) {
+        this.spawnTrainAtZ(currentZ + 80);
       }
     }
   }
@@ -146,11 +147,11 @@ export class GameEngine {
     return tracks[Math.floor(Math.random() * tracks.length)];
   }
 
-  private spawnObstacle(z: number): void {
-    if (z - this.lastObstacleSpawnZ < OBSTACLE_SPAWN_MIN_INTERVAL) return;
-    
-    const track = this.getRandomTrack();
-    
+  private distanceToZ(distance: number): number {
+    return distance - this.gameData.distance;
+  }
+
+  private getRandomObstacleType(): ObstacleType {
     const types = [
       ObstacleType.BARRIER,
       ObstacleType.JUMPABLE,
@@ -171,32 +172,31 @@ export class GameEngine {
         break;
       }
     }
-
-    let height: number | undefined;
-    let width: number | undefined;
     
+    return type;
+  }
+
+  private getObstacleDimensions(type: ObstacleType): { height: number; width: number } {
     switch (type) {
       case ObstacleType.BARRIER:
-        height = 90;
-        width = 60;
-        break;
+        return { height: 90, width: 60 };
       case ObstacleType.JUMPABLE:
-        height = 45;
-        width = 50;
-        break;
+        return { height: 45, width: 50 };
       case ObstacleType.SLIDEABLE:
-        height = 120;
-        width = 65;
-        break;
+        return { height: 120, width: 65 };
       case ObstacleType.CONCRETE_BLOCK:
-        height = 60;
-        width = 55;
-        break;
+        return { height: 60, width: 55 };
       case ObstacleType.RAILING:
-        height = 100;
-        width = 70;
-        break;
+        return { height: 100, width: 70 };
+      default:
+        return { height: 80, width: 55 };
     }
+  }
+
+  private spawnObstacleAtZ(z: number): void {
+    const track = this.getRandomTrack();
+    const type = this.getRandomObstacleType();
+    const { height, width } = this.getObstacleDimensions(type);
     
     this.obstacles.push({
       id: this.idCounter++,
@@ -208,26 +208,28 @@ export class GameEngine {
       width
     });
     
-    if (Math.random() < 0.3) {
+    if (Math.random() < 0.35) {
       const secondTrack = this.getRandomTrackExcluding(track);
+      const secondType = type === ObstacleType.JUMPABLE ? ObstacleType.SLIDEABLE : 
+                         type === ObstacleType.SLIDEABLE ? ObstacleType.JUMPABLE : 
+                         this.getRandomObstacleType();
+      const { height: h2, width: w2 } = this.getObstacleDimensions(secondType);
+      
       this.obstacles.push({
         id: this.idCounter++,
-        type: type === ObstacleType.JUMPABLE ? ObstacleType.SLIDEABLE : 
-              type === ObstacleType.SLIDEABLE ? ObstacleType.JUMPABLE : type,
+        type: secondType,
         track: secondTrack,
-        z: z + 30,
+        z: z + 40,
         passed: false,
-        height,
-        width
+        height: h2,
+        width: w2
       });
     }
-    
-    this.lastObstacleSpawnZ = z;
   }
 
-  private spawnCoinTrail(startZ: number): void {
+  private spawnCoinTrailAtZ(startZ: number): void {
     const track = this.getRandomTrack();
-    const trailLength = Math.floor(Math.random() * 3) + COIN_TRAIL_LENGTH - 1;
+    const trailLength = Math.floor(Math.random() * 4) + COIN_TRAIL_LENGTH;
     const yPattern = Math.random();
     
     for (let i = 0; i < trailLength; i++) {
@@ -251,13 +253,9 @@ export class GameEngine {
         trailIndex: i
       });
     }
-    
-    this.lastCoinSpawnZ = startZ + trailLength * COIN_SPAWN_INTERVAL;
   }
 
-  private spawnPowerUp(z: number): void {
-    if (z - this.lastPowerUpSpawnZ < POWERUP_SPAWN_INTERVAL) return;
-    
+  private spawnPowerUpAtZ(z: number): void {
     const track = this.getRandomTrack();
     const types = [PowerUpType.MAGNET, PowerUpType.SHIELD, PowerUpType.DOUBLE_SCORE];
     const type = types[Math.floor(Math.random() * types.length)];
@@ -269,27 +267,21 @@ export class GameEngine {
       z,
       collected: false
     });
-    
-    this.lastPowerUpSpawnZ = z;
   }
 
-  private spawnTrain(z: number): void {
-    if (z - this.lastTrainSpawnZ < TRAIN_SPAWN_INTERVAL) return;
-    
+  private spawnTrainAtZ(z: number): void {
     const track = this.getRandomTrack();
-    const isOncoming = Math.random() < 0.5;
+    const isOncoming = Math.random() < 0.45;
     
     this.trains.push({
       id: this.idCounter++,
       track,
       z,
-      length: TRAIN_LENGTH + Math.random() * 200,
+      length: TRAIN_LENGTH + Math.random() * 250,
       isOncoming,
       speed: isOncoming ? ONCOMING_TRAIN_SPEED : 0,
       passed: false
     });
-    
-    this.lastTrainSpawnZ = z;
   }
 
   private updatePlayer(deltaTime: number): void {
@@ -384,30 +376,80 @@ export class GameEngine {
     this.powerUps = this.powerUps.filter(p => p.z > -300 && !p.collected);
     this.trains = this.trains.filter(t => t.z > -600);
 
-    const maxZ = Math.max(
-      this.obstacles.length > 0 ? Math.max(...this.obstacles.map(o => o.z)) : 0,
-      this.coins.length > 0 ? Math.max(...this.coins.map(c => c.z)) : 0,
-      this.powerUps.length > 0 ? Math.max(...this.powerUps.map(p => p.z)) : 0,
-      this.trains.length > 0 ? Math.max(...this.trains.map(t => t.z)) : 0,
-      200
-    );
+    this.updateSpawnGeneration();
+  }
 
-    if (maxZ < 1500) {
-      const spawnZ = maxZ + 80 + Math.random() * 80;
+  private getFarthestObjectZ(): number {
+    let maxZ = 0;
+    
+    if (this.obstacles.length > 0) {
+      maxZ = Math.max(maxZ, Math.max(...this.obstacles.map(o => o.z)));
+    }
+    if (this.coins.length > 0) {
+      maxZ = Math.max(maxZ, Math.max(...this.coins.map(c => c.z)));
+    }
+    if (this.powerUps.length > 0) {
+      maxZ = Math.max(maxZ, Math.max(...this.powerUps.map(p => p.z)));
+    }
+    if (this.trains.length > 0) {
+      maxZ = Math.max(maxZ, Math.max(...this.trains.map(t => t.z)));
+    }
+    
+    return maxZ;
+  }
+
+  private isOccupiedAtZ(z: number, range: number): boolean {
+    for (const obstacle of this.obstacles) {
+      if (Math.abs(obstacle.z - z) < range) return true;
+    }
+    for (const train of this.trains) {
+      const trainEndZ = train.z - train.length;
+      if (train.z >= z - range && trainEndZ <= z + range) return true;
+    }
+    return false;
+  }
+
+  private updateSpawnGeneration(): void {
+    const farthestZ = this.getFarthestObjectZ();
+    const targetZ = this.SPAWN_VISIBILITY_Z;
+    
+    if (farthestZ >= targetZ) {
+      return;
+    }
+
+    let currentZ = Math.max(farthestZ + this.MIN_SPAWN_INTERVAL, 150);
+    
+    while (currentZ <= targetZ) {
       const roll = Math.random();
       
-      if (roll < 0.35) {
-        this.spawnObstacle(spawnZ);
-      } else if (roll < 0.75) {
-        this.spawnCoinTrail(spawnZ);
+      if (roll < 0.38) {
+        if (!this.isOccupiedAtZ(currentZ, 60)) {
+          this.spawnObstacleAtZ(currentZ);
+          currentZ += OBSTACLE_SPAWN_MIN_INTERVAL + Math.random() * 60;
+        } else {
+          currentZ += 50;
+        }
+      } else if (roll < 0.8) {
+        if (!this.isOccupiedAtZ(currentZ, 100)) {
+          this.spawnCoinTrailAtZ(currentZ);
+          currentZ += COIN_SPAWN_INTERVAL * 6 + Math.random() * 50;
+        } else {
+          currentZ += 40;
+        }
+      } else {
+        currentZ += this.MIN_SPAWN_INTERVAL + Math.random() * 40;
       }
       
-      if (Math.random() < 0.08) {
-        this.spawnPowerUp(spawnZ + 100);
+      if (Math.random() < 0.05 && currentZ > 300) {
+        if (!this.isOccupiedAtZ(currentZ + 40, 50)) {
+          this.spawnPowerUpAtZ(currentZ + 40);
+        }
       }
       
-      if (Math.random() < 0.1) {
-        this.spawnTrain(spawnZ + 200);
+      if (Math.random() < 0.07 && currentZ > 500) {
+        if (!this.isOccupiedAtZ(currentZ + 80, 120)) {
+          this.spawnTrainAtZ(currentZ + 80);
+        }
       }
     }
   }
