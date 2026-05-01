@@ -21,24 +21,23 @@ import {
   POWERUP_DURATION,
   SCORE_PER_METER,
   SCORE_PER_COIN,
-  INITIAL_LIVES,
-  SEGMENT_LENGTH
+  INITIAL_LIVES
 } from './constants';
 
 export class GameEngine {
-  private player: Player;
-  private obstacles: Obstacle[];
-  private coins: Coin[];
-  private powerUps: PowerUp[];
-  private activePowerUps: ActivePowerUp[];
+  private player!: Player;
+  private obstacles!: Obstacle[];
+  private coins!: Coin[];
+  private powerUps!: PowerUp[];
+  private activePowerUps!: ActivePowerUp[];
   
-  private gameData: GameData;
-  private lastObstacleSpawnZ: number;
-  private lastCoinSpawnZ: number;
-  private lastPowerUpSpawnZ: number;
-  private idCounter: number;
+  private gameData!: GameData;
+  private lastObstacleSpawnZ!: number;
+  private lastCoinSpawnZ!: number;
+  private lastPowerUpSpawnZ!: number;
+  private idCounter!: number;
   
-  private isGameOver: boolean;
+  private isGameOver!: boolean;
 
   constructor() {
     this.reset();
@@ -70,9 +69,9 @@ export class GameEngine {
       powerUps: []
     };
 
-    this.lastObstacleSpawnZ = 500;
-    this.lastCoinSpawnZ = 300;
-    this.lastPowerUpSpawnZ = 800;
+    this.lastObstacleSpawnZ = -200;
+    this.lastCoinSpawnZ = -200;
+    this.lastPowerUpSpawnZ = -200;
     this.idCounter = 0;
     this.isGameOver = false;
 

@@ -14,7 +14,6 @@ const CANVAS_HEIGHT = 600;
 const VANISHING_X = CANVAS_WIDTH / 2;
 const HORIZON_Y = CANVAS_HEIGHT * 0.25;
 const GROUND_Y = CANVAS_HEIGHT * 0.92;
-const TRACK_COUNT = 3;
 
 export class Renderer {
   private canvas: HTMLCanvasElement;
@@ -32,7 +31,7 @@ export class Renderer {
     const scale = 600 / depth;
     
     const x = VANISHING_X + offsetX * scale;
-    const y = HORIZON_Y + (GROUND_Y - HORIZON_Y) * (1 - scale) - offsetY * scale;
+    const y = HORIZON_Y + (GROUND_Y - HORIZON_Y) * scale - offsetY * scale;
     
     return { x, y, scale };
   }
