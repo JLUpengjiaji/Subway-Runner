@@ -12,26 +12,17 @@ import {
   GameData
 } from './types';
 import {
-  TRACK_WIDTH,
-  TRACK_SPACING,
-  PLAYER_WIDTH,
-  PLAYER_HEIGHT,
-  PLAYER_SLIDE_HEIGHT,
   INITIAL_SPEED,
   MAX_SPEED,
   SPEED_INCREMENT,
   JUMP_DURATION,
   JUMP_HEIGHT,
   SLIDE_DURATION,
-  OBSTACLE_SPAWN_INTERVAL,
-  COIN_SPAWN_INTERVAL,
-  POWERUP_SPAWN_INTERVAL,
   POWERUP_DURATION,
   SCORE_PER_METER,
   SCORE_PER_COIN,
   INITIAL_LIVES,
-  SEGMENT_LENGTH,
-  VISIBLE_SEGMENTS
+  SEGMENT_LENGTH
 } from './constants';
 
 export class GameEngine {
@@ -40,17 +31,14 @@ export class GameEngine {
   private coins: Coin[];
   private powerUps: PowerUp[];
   private activePowerUps: ActivePowerUp[];
-  private segments: Segment[];
   
   private gameData: GameData;
-  private lastObstacleZ: number;
-  private lastCoinZ: number;
-  private lastPowerUpZ: number;
-  private segmentCounter: number;
-  
+  private lastObstacleSpawnZ: number;
+  private lastCoinSpawnZ: number;
+  private lastPowerUpSpawnZ: number;
   private idCounter: number;
-  private jumpStartTime: number;
-  private slideStartTime: number;
+  
+  private isGameOver: boolean;
 
   constructor() {
     this.reset();
@@ -72,7 +60,6 @@ export class GameEngine {
     this.coins = [];
     this.powerUps = [];
     this.activePowerUps = [];
-    this.segments = [];
 
     this.gameData = {
       score: 0,
@@ -83,32 +70,27 @@ export class GameEngine {
       powerUps: []
     };
 
-    this.lastObstacleZ = 0;
-    this.lastCoinZ = 0;
-    this.lastPowerUpZ = 0;
-    this.segmentCounter = 0;
+    this.lastObstacleSpawnZ = 500;
+    this.lastCoinSpawnZ = 300;
+    this.lastPowerUpSpawnZ = 800;
     this.idCounter = 0;
-    this.jumpStartTime = 0;
-    this.slideStartTime = 0;
+    this.isGameOver = false;
 
-    this.initializeSegments();
+    this.initializeObjects();
   }
 
-  private initializeSegments(): void {
-    for (let i = 0; i < VISIBLE_SEGMENTS; i++) {
-      this.addSegment(i * SEGMENT_LENGTH);
+  private initializeObjects(): void {
+    for (let z = 400; z < 1500; z += 200) {
+      if (Math.random() < 0.35) {
+        this.spawnObstacle(z);
+      }
+      if (Math.random() < 0.4) {
+        this.spawnCoin(z);
+      }
+      if (Math.random() < 0.08) {
+        this.spawnPowerUp(z);
+      }
     }
-  }
-
-  private addSegment(z: number): void {
-    const segment: Segment = {
-      id: this.segmentCounter++,
-      z: z,
-      hasObstacle: false,
-      hasCoin: false,
-      hasPowerUp: false
-    };
-    this.segments.push(segment);
   }
 
   private getRandomTrack(): Track {
@@ -117,7 +99,7 @@ export class GameEngine {
   }
 
   private spawnObstacle(z: number): void {
-    if (z - this.lastObstacleZ < OBSTACLE_SPAWN_INTERVAL) return;
+    if (z - this.lastObstacleSpawnZ < 180) return;
     
     const track = this.getRandomTrack();
     const types = [ObstacleType.BARRIER, ObstacleType.JUMPABLE, ObstacleType.SLIDEABLE];
@@ -131,11 +113,11 @@ export class GameEngine {
       passed: false
     });
     
-    this.lastObstacleZ = z;
+    this.lastObstacleSpawnZ = z;
   }
 
   private spawnCoin(z: number): void {
-    if (z - this.lastCoinZ < COIN_SPAWN_INTERVAL) return;
+    if (z - this.lastCoinSpawnZ < 80) return;
     
     const track = this.getRandomTrack();
     
@@ -146,11 +128,11 @@ export class GameEngine {
       collected: false
     });
     
-    this.lastCoinZ = z;
+    this.lastCoinSpawnZ = z;
   }
 
   private spawnPowerUp(z: number): void {
-    if (z - this.lastPowerUpZ < POWERUP_SPAWN_INTERVAL) return;
+    if (z - this.lastPowerUpSpawnZ < 400) return;
     
     const track = this.getRandomTrack();
     const types = [PowerUpType.MAGNET, PowerUpType.SHIELD, PowerUpType.DOUBLE_SCORE];
@@ -164,13 +146,12 @@ export class GameEngine {
       collected: false
     });
     
-    this.lastPowerUpZ = z;
+    this.lastPowerUpSpawnZ = z;
   }
 
   private updatePlayer(deltaTime: number): void {
     if (this.player.isJumping) {
-      const elapsed = Date.now() - this.jumpStartTime;
-      this.player.jumpProgress = Math.min(1, elapsed / JUMP_DURATION);
+      this.player.jumpProgress += deltaTime / JUMP_DURATION;
       
       if (this.player.jumpProgress < 0.5) {
         this.player.y = JUMP_HEIGHT * Math.sin(this.player.jumpProgress * Math.PI);
@@ -186,8 +167,7 @@ export class GameEngine {
     }
 
     if (this.player.isSliding) {
-      const elapsed = Date.now() - this.slideStartTime;
-      this.player.slideProgress = Math.min(1, elapsed / SLIDE_DURATION);
+      this.player.slideProgress += deltaTime / SLIDE_DURATION;
       
       if (this.player.slideProgress >= 1) {
         this.player.isSliding = false;
@@ -198,39 +178,43 @@ export class GameEngine {
 
   private updateGameObjects(deltaTime: number): void {
     const speed = this.gameData.speed;
+    const distanceMoved = speed * deltaTime / 16;
     
     this.obstacles.forEach(obstacle => {
-      obstacle.z -= speed;
+      obstacle.z -= distanceMoved;
     });
     
     this.coins.forEach(coin => {
-      coin.z -= speed;
+      coin.z -= distanceMoved;
     });
     
     this.powerUps.forEach(powerUp => {
-      powerUp.z -= speed;
-    });
-    
-    this.segments.forEach(segment => {
-      segment.z -= speed;
+      powerUp.z -= distanceMoved;
     });
 
-    this.obstacles = this.obstacles.filter(o => o.z > -500);
-    this.coins = this.coins.filter(c => c.z > -500);
-    this.powerUps = this.powerUps.filter(p => p.z > -500);
-    this.segments = this.segments.filter(s => s.z > -SEGMENT_LENGTH);
+    this.obstacles = this.obstacles.filter(o => o.z > -200);
+    this.coins = this.coins.filter(c => c.z > -200 && !c.collected);
+    this.powerUps = this.powerUps.filter(p => p.z > -200 && !p.collected);
 
-    const furthestSegment = this.segments.length > 0 
-      ? this.segments[this.segments.length - 1].z 
-      : 0;
-    
-    while (furthestSegment < VISIBLE_SEGMENTS * SEGMENT_LENGTH) {
-      const newZ = furthestSegment + SEGMENT_LENGTH;
-      this.addSegment(newZ);
+    const maxZ = Math.max(
+      this.obstacles.length > 0 ? Math.max(...this.obstacles.map(o => o.z)) : 0,
+      this.coins.length > 0 ? Math.max(...this.coins.map(c => c.z)) : 0,
+      this.powerUps.length > 0 ? Math.max(...this.powerUps.map(p => p.z)) : 0,
+      200
+    );
+
+    if (maxZ < 1200) {
+      const spawnZ = maxZ + 100 + Math.random() * 100;
       
-      if (Math.random() < 0.3) this.spawnObstacle(newZ);
-      if (Math.random() < 0.5) this.spawnCoin(newZ);
-      if (Math.random() < 0.1) this.spawnPowerUp(newZ);
+      if (Math.random() < 0.3) {
+        this.spawnObstacle(spawnZ);
+      }
+      if (Math.random() < 0.45) {
+        this.spawnCoin(spawnZ + 50);
+      }
+      if (Math.random() < 0.1) {
+        this.spawnPowerUp(spawnZ + 100);
+      }
     }
   }
 
@@ -249,15 +233,10 @@ export class GameEngine {
     return this.activePowerUps.some(p => p.type === type);
   }
 
-  private checkCollision(
-    objTrack: Track,
-    objZ: number,
-    isPlayerJumping: boolean,
-    isPlayerSliding: boolean
-  ): boolean {
+  private checkCollision(objTrack: Track, objZ: number): boolean {
     if (this.player.track !== objTrack) return false;
     
-    const collisionRange = 50;
+    const collisionRange = 60;
     const zDiff = Math.abs(objZ);
     
     if (zDiff > collisionRange) return false;
@@ -269,17 +248,12 @@ export class GameEngine {
     const hasShield = this.hasActivePowerUp(PowerUpType.SHIELD);
     
     for (const obstacle of this.obstacles) {
-      if (obstacle.passed) continue;
+      if (obstacle.passed || obstacle.z > 100 || obstacle.z < -100) continue;
       
-      const collided = this.checkCollision(
-        obstacle.track,
-        obstacle.z,
-        this.player.isJumping,
-        this.player.isSliding
-      );
+      const collided = this.checkCollision(obstacle.track, obstacle.z);
       
       if (collided) {
-        if (obstacle.type === ObstacleType.JUMPABLE && this.player.isJumping && this.player.y > 50) {
+        if (obstacle.type === ObstacleType.JUMPABLE && this.player.isJumping && this.player.y > 40) {
           obstacle.passed = true;
           continue;
         }
@@ -299,34 +273,27 @@ export class GameEngine {
         obstacle.passed = true;
         
         if (this.gameData.lives <= 0) {
-          throw new Error('Game Over');
+          this.isGameOver = true;
         }
       }
     }
     
     const hasMagnet = this.hasActivePowerUp(PowerUpType.MAGNET);
-    const magnetRange = hasMagnet ? 200 : 50;
     
     for (const coin of this.coins) {
-      if (coin.collected) continue;
+      if (coin.collected || coin.z > 100 || coin.z < -100) continue;
       
       if (hasMagnet) {
-        const distance = Math.sqrt(
-          Math.pow((coin.track - this.player.track) * (TRACK_WIDTH + TRACK_SPACING), 2) +
-          Math.pow(coin.z, 2)
-        );
-        
-        if (distance < magnetRange) {
-          coin.track = this.player.track;
+        const trackDiff = Math.abs(coin.track - this.player.track);
+        const zDiff = Math.abs(coin.z);
+        if (trackDiff <= 1 && zDiff < 150) {
+          if (coin.track !== this.player.track) {
+            coin.track = this.player.track;
+          }
         }
       }
       
-      const collected = this.checkCollision(
-        coin.track,
-        coin.z,
-        false,
-        false
-      );
+      const collected = this.checkCollision(coin.track, coin.z);
       
       if (collected) {
         coin.collected = true;
@@ -338,14 +305,9 @@ export class GameEngine {
     }
     
     for (const powerUp of this.powerUps) {
-      if (powerUp.collected) continue;
+      if (powerUp.collected || powerUp.z > 100 || powerUp.z < -100) continue;
       
-      const collected = this.checkCollision(
-        powerUp.track,
-        powerUp.z,
-        false,
-        false
-      );
+      const collected = this.checkCollision(powerUp.track, powerUp.z);
       
       if (collected) {
         powerUp.collected = true;
@@ -354,7 +316,7 @@ export class GameEngine {
         const existing = this.activePowerUps.find(p => p.type === powerUp.type);
         
         if (existing) {
-          existing.remainingTime = duration;
+          existing.remainingTime = Math.max(existing.remainingTime, duration);
         } else {
           this.activePowerUps.push({
             type: powerUp.type,
@@ -366,35 +328,41 @@ export class GameEngine {
     }
   }
 
-  update(deltaTime: number): void {
-    this.updatePlayer(deltaTime);
-    this.updateGameObjects(deltaTime);
-    this.updateActivePowerUps(deltaTime);
+  update(deltaTime: number): { isGameOver: boolean } {
+    if (this.isGameOver) {
+      return { isGameOver: true };
+    }
+
+    const clampedDelta = Math.min(deltaTime, 50);
+
+    this.updatePlayer(clampedDelta);
+    this.updateGameObjects(clampedDelta);
+    this.updateActivePowerUps(clampedDelta);
     
-    this.gameData.distance += this.gameData.speed * deltaTime / 1000;
+    this.gameData.distance += this.gameData.speed * clampedDelta / 1000;
     
     const hasDoubleScore = this.hasActivePowerUp(PowerUpType.DOUBLE_SCORE);
-    const scoreIncrement = SCORE_PER_METER * (this.gameData.speed / 100) * deltaTime / 1000;
+    const scoreIncrement = SCORE_PER_METER * (this.gameData.speed / 100) * clampedDelta / 1000;
     this.gameData.score += scoreIncrement * (hasDoubleScore ? 2 : 1);
     
     if (this.gameData.speed < MAX_SPEED) {
-      this.gameData.speed += SPEED_INCREMENT * deltaTime;
+      this.gameData.speed += SPEED_INCREMENT * clampedDelta;
     }
     
     this.checkCollisions();
+
+    return { isGameOver: this.isGameOver };
   }
 
   moveLeft(): void {
-    if (this.player.targetTrack > Track.LEFT) {
-      this.player.targetTrack--;
-      this.player.track = this.player.targetTrack;
+    if (this.player.track > Track.LEFT) {
+      this.player.track--;
     }
   }
 
   moveRight(): void {
-    if (this.player.targetTrack < Track.RIGHT) {
-      this.player.targetTrack++;
-      this.player.track = this.player.targetTrack;
+    if (this.player.track < Track.RIGHT) {
+      this.player.track++;
     }
   }
 
@@ -402,7 +370,6 @@ export class GameEngine {
     if (!this.player.isJumping && !this.player.isSliding) {
       this.player.isJumping = true;
       this.player.jumpProgress = 0;
-      this.jumpStartTime = Date.now();
     }
   }
 
@@ -410,7 +377,6 @@ export class GameEngine {
     if (!this.player.isSliding && !this.player.isJumping) {
       this.player.isSliding = true;
       this.player.slideProgress = 0;
-      this.slideStartTime = Date.now();
     }
   }
 
@@ -419,22 +385,36 @@ export class GameEngine {
   }
 
   getObstacles(): Obstacle[] {
-    return this.obstacles.map(o => ({ ...o }));
+    return [...this.obstacles];
   }
 
   getCoins(): Coin[] {
-    return this.coins.filter(c => !c.collected).map(c => ({ ...c }));
+    return this.coins.filter(c => !c.collected);
   }
 
   getPowerUps(): PowerUp[] {
-    return this.powerUps.filter(p => !p.collected).map(p => ({ ...p }));
+    return this.powerUps.filter(p => !p.collected);
   }
 
   getSegments(): Segment[] {
-    return this.segments.map(s => ({ ...s }));
+    const segments: Segment[] = [];
+    for (let i = 0; i < 15; i++) {
+      segments.push({
+        id: i,
+        z: i * 100 - 200,
+        hasObstacle: false,
+        hasCoin: false,
+        hasPowerUp: false
+      });
+    }
+    return segments;
   }
 
   getGameData(): GameData {
     return { ...this.gameData };
+  }
+
+  getIsGameOver(): boolean {
+    return this.isGameOver;
   }
 }
